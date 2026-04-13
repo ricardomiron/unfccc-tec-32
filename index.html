@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TEC 32 — Meeting Schedule</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f0ede6;
+    --surface: #faf8f4;
+    --surface2: #f3f0ea;
+    --ink: #1c1a16;
+    --ink-muted: #7a7265;
+    --border: #ddd8ce;
+    --radius: 10px;
+    --c-org: #2d6a4f;      --c-org-bg: #d8f3dc;
+    --c-update: #1d4e8f;   --c-update-bg: #dbe9ff;
+    --c-workplan: #7b3f00; --c-workplan-bg: #fde8cc;
+    --c-collab: #5b21b6;   --c-collab-bg: #ede9fe;
+    --c-joint: #9d174d;    --c-joint-bg: #fce7f3;
+    --c-monitor: #065f46;  --c-monitor-bg: #d1fae5;
+    --c-dpga: #b45309;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; -webkit-text-size-adjust: 100%; }
+
+  /* ── HEADER ── */
+  .header { background: var(--ink); color: white; padding: 0.9rem 1rem 0; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 12px rgba(0,0,0,0.3); }
+  .header-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-bottom: 0.75rem; }
+  .header-label { font-family: 'DM Mono', monospace; font-size: 0.58rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.4; margin-bottom: 0.2rem; }
+  .header-title { font-family: 'DM Serif Display', serif; font-size: 1.25rem; line-height: 1.1; }
+  .header-title em { font-style: italic; opacity: 0.5; }
+  .header-meta { font-size: 0.6rem; opacity: 0.4; font-family: 'DM Mono', monospace; text-align: right; line-height: 1.6; flex-shrink: 0; }
+  @media (max-width: 400px) { .header-meta { display: none; } }
+
+  /* ── TABS ── */
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .tab {
+    padding: 0.65rem 0.4rem 0.5rem;
+    cursor: pointer; font-size: 0.72rem; font-weight: 600;
+    color: rgba(255,255,255,0.4);
+    border-bottom: 3px solid transparent;
+    text-align: center; white-space: nowrap;
+    transition: color 0.15s, border-color 0.15s, background 0.15s;
+    user-select: none;
+    /* big tap target */
+    min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .tab:active { background: rgba(255,255,255,0.06); }
+  .tab.active { color: white; border-bottom-color: white; }
+  .tab-date { font-family: 'DM Mono', monospace; font-size: 0.55rem; opacity: 0.6; display: block; margin-top: 0.1rem; }
+  .tab-badge { font-size: 0.48rem; background: var(--c-joint); color: white; border-radius: 3px; padding: 0.05rem 0.25rem; margin-top: 0.15rem; display: inline-block; }
+
+  /* ── FILTER BAR ── */
+  .filter-toggle {
+    background: var(--surface2); border-bottom: 1px solid var(--border);
+    padding: 0.55rem 1rem;
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .filter-toggle-label { font-family: 'DM Mono', monospace; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-muted); display: flex; align-items: center; gap: 0.4rem; }
+  .filter-toggle-label .active-count { background: var(--ink); color: white; border-radius: 99px; font-size: 0.55rem; padding: 0.05rem 0.4rem; display: none; }
+  .filter-toggle-label .active-count.visible { display: inline; }
+  .filter-caret { width: 14px; height: 14px; color: var(--ink-muted); transition: transform 0.2s; flex-shrink: 0; }
+  .filter-caret.open { transform: rotate(180deg); }
+
+  .legend-bar {
+    background: var(--surface2); border-bottom: 1px solid var(--border);
+    padding: 0.5rem 1rem 0.65rem; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;
+    max-height: 0; overflow: hidden; transition: max-height 0.25s ease, padding 0.25s ease;
+    padding-top: 0; padding-bottom: 0;
+  }
+  .legend-bar.open { max-height: 120px; padding-top: 0.5rem; padding-bottom: 0.65rem; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    padding: 0.3rem 0.65rem; border-radius: 99px;
+    font-size: 0.72rem; font-weight: 500;
+    cursor: pointer; border: 1.5px solid transparent; user-select: none;
+    min-height: 36px; /* tap target */
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.15s;
+  }
+  .chip.off { opacity: 0.28; }
+  .chip-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .chip-org     { background: var(--c-org-bg);     border-color: var(--c-org);     color: var(--c-org); }
+  .chip-update  { background: var(--c-update-bg);  border-color: var(--c-update);  color: var(--c-update); }
+  .chip-workplan{ background: var(--c-workplan-bg);border-color: var(--c-workplan);color: var(--c-workplan); }
+  .chip-collab  { background: var(--c-collab-bg);  border-color: var(--c-collab);  color: var(--c-collab); }
+  .chip-monitor { background: var(--c-monitor-bg); border-color: var(--c-monitor); color: var(--c-monitor); }
+  .chip-joint   { background: var(--c-joint-bg);   border-color: var(--c-joint);   color: var(--c-joint); }
+
+  /* ── CONTENT ── */
+  .content { max-width: 740px; margin: 0 auto; padding: 1rem 0.75rem 5rem; }
+  .day-panel { display: none; }
+  .day-panel.active { display: block; }
+
+  .day-summary { font-size: 0.72rem; color: var(--ink-muted); margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+  .day-summary strong { font-family: 'DM Mono', monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink); }
+  .count-pill { background: var(--surface); border: 1px solid var(--border); border-radius: 99px; padding: 0.1rem 0.45rem; font-size: 0.62rem; font-family: 'DM Mono', monospace; color: var(--ink-muted); }
+  .joint-badge { font-size: 0.68rem; font-weight: 600; color: var(--c-joint); }
+
+  .day-actions { display: flex; justify-content: flex-end; gap: 0.4rem; margin-bottom: 0.65rem; }
+  .action-btn {
+    font-size: 0.68rem; font-family: 'DM Mono', monospace; color: var(--ink-muted);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.35rem 0.75rem; cursor: pointer;
+    min-height: 36px; /* tap target */
+    -webkit-tap-highlight-color: transparent;
+  }
+  .action-btn:active { background: var(--border); }
+
+  /* ── TIME GROUPS ── */
+  .time-group { margin-bottom: 1rem; }
+  .time-label { font-family: 'DM Mono', monospace; font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--ink-muted); padding: 0.1rem 0 0.35rem; display: flex; align-items: center; gap: 0.4rem; }
+  .time-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* ── SESSION CARDS ── */
+  .sessions { display: flex; flex-direction: column; gap: 0.4rem; }
+
+  .session {
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 4px solid; border-radius: var(--radius);
+    padding: 0.75rem 0.85rem;
+    cursor: pointer;
+    /* no hover transform on mobile — looks glitchy */
+    transition: box-shadow 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (hover: hover) {
+    .session:hover { box-shadow: 0 3px 14px rgba(0,0,0,0.08); transform: translateY(-1px); transition: box-shadow 0.15s, transform 0.12s; }
+  }
+  .session:active { background: #f5f2ec; }
+  .session.hidden { display: none; }
+
+  .session-top { display: flex; align-items: flex-start; gap: 0.5rem; justify-content: space-between; }
+  .session-left { display: flex; align-items: flex-start; gap: 0.5rem; flex: 1; min-width: 0; }
+  .cat-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; margin-top: 4px; }
+  .session-title { font-size: 0.85rem; font-weight: 600; line-height: 1.35; flex: 1; }
+  .session-right { display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+
+  /* hide doc refs on very small screens */
+  @media (max-width: 380px) { .doc-ref { display: none; } }
+
+  .doc-ref { font-family: 'DM Mono', monospace; font-size: 0.56rem; color: var(--ink-muted); background: var(--surface2); border: 1px solid var(--border); padding: 0.1rem 0.32rem; border-radius: 4px; white-space: nowrap; }
+  .dpga-pill { background: var(--c-dpga); color: white; font-family: 'DM Mono', monospace; font-size: 0.58rem; padding: 0.12rem 0.4rem; border-radius: 4px; letter-spacing: 0.04em; white-space: nowrap; }
+  .chevron { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.3; transition: transform 0.2s; margin-left: 0.15rem; }
+  .session.expanded .chevron { transform: rotate(180deg); opacity: 0.6; }
+
+  .session-body { display: none; padding-top: 0.55rem; margin-top: 0.5rem; border-top: 1px solid var(--border); }
+  .session.expanded .session-body { display: block; }
+  .session-desc { font-size: 0.78rem; line-height: 1.6; color: var(--ink-muted); }
+  .session-action { margin-top: 0.5rem; font-size: 0.74rem; color: var(--ink); font-weight: 500; background: var(--surface2); border-radius: 7px; padding: 0.45rem 0.65rem; border-left: 3px solid var(--border); line-height: 1.4; }
+  .session-action::before { content: '→ '; opacity: 0.4; }
+
+  /* category border colors */
+  .cat-org      { border-left-color: var(--c-org); }
+  .cat-update   { border-left-color: var(--c-update); }
+  .cat-workplan { border-left-color: var(--c-workplan); }
+  .cat-collab   { border-left-color: var(--c-collab); }
+  .cat-joint    { border-left-color: var(--c-joint); }
+  .cat-monitor  { border-left-color: var(--c-monitor); }
+  .dot-org      { background: var(--c-org); }
+  .dot-update   { background: var(--c-update); }
+  .dot-workplan { background: var(--c-workplan); }
+  .dot-collab   { background: var(--c-collab); }
+  .dot-joint    { background: var(--c-joint); }
+  .dot-monitor  { background: var(--c-monitor); }
+  .session.is-dpga { box-shadow: 0 0 0 2px var(--c-dpga); }
+
+  .empty-state { text-align: center; padding: 2.5rem 1rem; color: var(--ink-muted); font-size: 0.8rem; display: none; }
+  .empty-state.visible { display: block; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div>
+      <div class="header-label">UNFCCC · Technology Executive Committee · 32nd Meeting</div>
+      <div class="header-title">TEC 32 <em>Schedule</em></div>
+    </div>
+    <div class="header-meta">14–17 Apr 2026<br>09:00–17:00 KST</div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" onclick="showDay(0,this)">Tuesday<span class="tab-date">Apr 14</span></div>
+    <div class="tab" onclick="showDay(1,this)">Wednesday<span class="tab-date">Apr 15</span></div>
+    <div class="tab" onclick="showDay(2,this)">Thursday<span class="tab-date">Apr 16</span></div>
+    <div class="tab" onclick="showDay(3,this)">Friday<span class="tab-date">Apr 17</span><span class="tab-badge">Joint</span></div>
+  </div>
+</div>
+
+<div class="filter-toggle" onclick="toggleFilters(this)">
+  <span class="filter-toggle-label">
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 4h12M4 8h8M6 12h4"/></svg>
+    Filter by category
+    <span class="active-count" id="active-count">0 hidden</span>
+  </span>
+  <svg class="filter-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg>
+</div>
+<div class="legend-bar" id="legend-bar">
+  <span class="chip chip-org"      onclick="toggleCat('org',this)">     <span class="chip-dot" style="background:var(--c-org)"></span>Organizational</span>
+  <span class="chip chip-update"   onclick="toggleCat('update',this)">  <span class="chip-dot" style="background:var(--c-update)"></span>Updates</span>
+  <span class="chip chip-workplan" onclick="toggleCat('workplan',this)"><span class="chip-dot" style="background:var(--c-workplan)"></span>Workplan</span>
+  <span class="chip chip-collab"   onclick="toggleCat('collab',this)">  <span class="chip-dot" style="background:var(--c-collab)"></span>Collaboration</span>
+  <span class="chip chip-monitor"  onclick="toggleCat('monitor',this)"> <span class="chip-dot" style="background:var(--c-monitor)"></span>M&amp;E</span>
+  <span class="chip chip-joint"    onclick="toggleCat('joint',this)">   <span class="chip-dot" style="background:var(--c-joint)"></span>Joint TEC–CTCN</span>
+</div>
+
+<div class="content">
+
+  <!-- DAY 1: TUE 14 APR -->
+  <div class="day-panel active" id="day-0">
+    <div class="day-summary">
+      <strong>Tuesday 14 April</strong>
+      <span class="count-pill" id="count-0"></span>
+      <span>Opening day · organizational + first workplan sessions</span>
+    </div>
+    <div class="day-actions">
+      <button class="action-btn" onclick="expandAll(0)">Expand all</button>
+      <button class="action-btn" onclick="collapseAll(0)">Collapse all</button>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Morning · 9:00 — Organizational</div>
+      <div class="sessions">
+        <div class="session cat-org" data-cat="org" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-org"></span><span class="session-title">1. Opening of the Meeting</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">TEC Chair opens TEC 32 at 9:00 a.m. KST.</div></div>
+        </div>
+        <div class="session cat-org" data-cat="org" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-org"></span><span class="session-title">2a. Election of Chair &amp; Vice-Chair for 2026</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Annual election per TEC rules of procedure. In 2026: Chair from a non-Annex I Party, Vice-Chair from an Annex I Party. Elections effective immediately — newly elected leadership presides over the rest of TEC 32.</div><div class="session-action">Elect Chair and Vice-Chair for 2026.</div></div>
+        </div>
+        <div class="session cat-org" data-cat="org" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-org"></span><span class="session-title">2b. Adoption of the Agenda</span></div><div class="session-right"><span class="doc-ref">32/1</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Draft provisional agenda circulated to TEC members before the meeting for comments.</div><div class="session-action">Adopt the agenda for TEC 32.</div></div>
+        </div>
+        <div class="session cat-org" data-cat="org" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-org"></span><span class="session-title">2c. Organization of Work</span></div><div class="session-right"><span class="doc-ref">32/2</span><span class="doc-ref">32/3</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Tentative work schedule for TEC 32. Meeting open to Parties, observer States and admitted observer organizations. Both TEC 32 and the joint session will be webcast live.</div><div class="session-action">Take note of proposed organization of work.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Mid-morning — Updates &amp; mandates</div>
+      <div class="sessions">
+        <div class="session cat-update" data-cat="update" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-update"></span><span class="session-title">3a. Outcomes of Belém Conference (COP30, Nov 2025)</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Secretariat presents key COP30 outcomes relevant to the Technology Mechanism. TEC Chair and Vice-Chair report on TEC events and participation at the conference.</div><div class="session-action">Take note of information provided.</div></div>
+        </div>
+        <div class="session cat-update" data-cat="update" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-update"></span><span class="session-title">3b. Outlook for Bonn Climate Conference (June 2026)</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Secretariat overview of intergovernmental work on technology development and transfer, including relevant events at the Bonn Climate Change Conference.</div><div class="session-action">Take note of information provided.</div></div>
+        </div>
+        <div class="session cat-update" data-cat="update" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-update"></span><span class="session-title">3c. Mandates from the Belém Technology Implementation Programme</span></div><div class="session-right"><span class="doc-ref">CMA.7</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Parties adopted the Belém Technology Implementation Programme at COP30 with immediate implementation. TEC to consider mandates directed at it under this programme.</div><div class="session-action">Consider and discuss mandates from the Belém Technology Implementation Programme.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Afternoon — Workplan</div>
+      <div class="sessions">
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4a-i. National Systems of Innovation (NSI)</span></div><div class="session-right"><span class="doc-ref">32/4</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity A.1.1. Co-lead and secretariat present update on AI-powered tool for identifying country needs for NSI setup and implementation, including pilot testing results. Knowledge product outline also updated.</div><div class="session-action">Provide guidance on the AI tool and knowledge product development.</div></div>
+        </div>
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4a-ii. RD&amp;D: Energy Storage</span></div><div class="session-right"><span class="doc-ref">32/5</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity A.2.1. Activity group reports progress and presents draft annotated outline for knowledge product on energy storage. Builds on March 2026 webinar with Future Cleantech Architects and IRENA. Knowledge product delivery shifted to 2027.</div><div class="session-action">Provide guidance on the knowledge product outline.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="empty-state" id="empty-0">No sessions match the current filters.</div>
+  </div>
+
+  <!-- DAY 2: WED 15 APR -->
+  <div class="day-panel" id="day-1">
+    <div class="day-summary">
+      <strong>Wednesday 15 April</strong>
+      <span class="count-pill" id="count-1"></span>
+      <span>Workplan deep-dive</span>
+    </div>
+    <div class="day-actions">
+      <button class="action-btn" onclick="expandAll(1)">Expand all</button>
+      <button class="action-btn" onclick="collapseAll(1)">Collapse all</button>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Morning · 9:00</div>
+      <div class="sessions">
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4a-iii. Incubators &amp; Accelerators</span></div><div class="session-right"><span class="doc-ref">32/6</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity A.2.2. UNIDO representative presents draft knowledge product on climate technology incubators and accelerators in developing countries. Activity group co-lead presents related efforts and proposed next steps. Partnership with UNIDO.</div><div class="session-action">Consider presentations and provide guidance for further work.</div></div>
+        </div>
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4a-iv. Emerging Adaptation Technologies: Community-Based Early Warning Systems</span></div><div class="session-right"><span class="doc-ref">32/7</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity C.2.1. Co-lead with IOM support presents draft policy brief on community-based early warning systems. Focus on people-centred, low-tech, last-mile solutions aligned with Early Warnings for All. Includes migrants and mobile populations.</div><div class="session-action">Provide guidance on the draft policy brief.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Mid-morning</div>
+      <div class="sessions">
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4a-v. Digital Technologies: AI for Climate Action</span></div><div class="session-right"><span class="doc-ref">32/8</span><span class="doc-ref">32/9</span><span class="doc-ref">32/10</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity A.4.1. Three outputs: (1) Draft policy brief on AI opportunities, risks and challenges for climate action; (2) Draft knowledge product on practical AI implementation for transformative climate solutions; (3) Draft outline for ITU–TEC joint publication on digital technologies and NDCs. Also: 2026–2027 work organization proposal.</div><div class="session-action">Provide guidance on all three outputs and on 2026–2027 work organization.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Afternoon</div>
+      <div class="sessions">
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4b-i. Technology Needs Assessments (TNA)</span></div><div class="session-right"><span class="doc-ref">32/11</span><span class="doc-ref">32/12</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity B.1.1. Three parts: (a) User feedback survey results on TNA practical guide + refined document; (b) Proposed approach and draft outline for 2027 joint knowledge product with UNEP-CCC; (c) UNEP-CCC update on Global TNA Project. Plus: timeline for 2023–2027 policy-oriented key messages on TNAs.</div><div class="session-action">Provide guidance on practical guide and joint KP; take note of TNA Project update; agree on key messages scope and timeline.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="empty-state" id="empty-1">No sessions match the current filters.</div>
+  </div>
+
+  <!-- DAY 3: THU 16 APR -->
+  <div class="day-panel" id="day-2">
+    <div class="day-summary">
+      <strong>Thursday 16 April</strong>
+      <span class="count-pill" id="count-2"></span>
+      <span>Transformative solutions + governance</span>
+    </div>
+    <div class="day-actions">
+      <button class="action-btn" onclick="expandAll(2)">Expand all</button>
+      <button class="action-btn" onclick="collapseAll(2)">Collapse all</button>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Morning · 9:00 — Workplan</div>
+      <div class="sessions">
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4c-i. Water–Energy–Food Systems</span></div><div class="session-right"><span class="doc-ref">32/13</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity C.1.1. Co-lead and FAO present draft outline for a toolkit on technology development and transfer for resilient agrifood systems, plus approach to pilot in two interested countries. Toolkit delivery: 2027.</div><div class="session-action">Provide guidance on toolkit development.</div></div>
+        </div>
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4c-ii. Buildings &amp; Infrastructure: Leveraging Data for Climate Finance</span></div><div class="session-right"><span class="doc-ref">32/14</span><span class="doc-ref">32/15</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity C.2.1. Co-lead with GlobalABC and MIT Climate Policy Center presents final draft policy brief on leveraging data to accelerate climate finance for buildings, plus draft key messages and recommendations.</div><div class="session-action">Provide guidance to finalize policy brief and key messages.</div></div>
+        </div>
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">4c-iii. Transformative Industry: Standards &amp; Labels</span></div><div class="session-right"><span class="doc-ref">32/16</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity C.3.1. Co-lead presents revised draft analysis of standards and labels for low- and near-zero emission production in hard-to-abate industries, revised per TEC 31 member comments.</div><div class="session-action">Provide guidance for finalization of the draft analysis.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Afternoon — Collaboration, governance &amp; M&amp;E</div>
+      <div class="sessions">
+        <div class="session cat-collab" data-cat="collab" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-collab"></span><span class="session-title">4d-i. Collaboration with Finance Bodies (GCF, GEF, Adaptation Fund)</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity D.1. Representatives from the Green Climate Fund, GEF, and Adaptation Fund present latest developments on supporting technology development and transfer.</div><div class="session-action">Take note of information provided.</div></div>
+        </div>
+        <div class="session cat-collab" data-cat="collab" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-collab"></span><span class="session-title">4d-ii. Collaboration with UNEP-Copenhagen Climate Centre</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity D.6.1. UNEP-CCC presents update on preparation of the 2026 Climate Technology Progress Report (CTPR).</div><div class="session-action">Take note of information provided.</div></div>
+        </div>
+        <div class="session cat-collab" data-cat="collab" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-collab"></span><span class="session-title">4e. Partnership with EU Joint Research Centre</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Chair and Vice-Chair report on progress of TEC–EC JRC partnership proposed at TEC 31. EC representatives present identified areas for possible collaboration.</div><div class="session-action">Consider information and provide guidance on JRC collaboration.</div></div>
+        </div>
+        <div class="session cat-monitor" data-cat="monitor" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-monitor"></span><span class="session-title">5. M&amp;E Report on TEC Work in 2025</span></div><div class="session-right"><span class="doc-ref">32/17</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Annual M&E report from secretariat covering full range of TEC outputs, activities, and engagements in 2025. Presented at first meeting of each year per TEC 30 agreement.</div><div class="session-action">Take note of the report.</div></div>
+        </div>
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">6. Initiation of Rolling Workplan 2028–2032</span></div><div class="session-right"><span class="doc-ref">32/18</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Chair, Vice-Chair and secretariat present scoping document capturing challenges and lessons learned from 2023–2027 workplan, to initiate the next cycle.</div><div class="session-action">Consider scoping document; initiate development of workplan 2028–2032.</div></div>
+        </div>
+        <div class="session cat-org" data-cat="org" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-org"></span><span class="session-title">7. Engaging National Designated Entities (NDEs)</span></div><div class="session-right"><span class="doc-ref">32/19</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Secretariat presents options for engaging NDEs in TEC open-ended activity groups for 2023–2027 workplan implementation (requested at TEC 31).</div><div class="session-action">Consider and agree on ways for engaging NDEs.</div></div>
+        </div>
+        <div class="session cat-workplan" data-cat="workplan" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-workplan"></span><span class="session-title">8. Evaluation of the Poznan Strategic Programme</span></div><div class="session-right"><span class="doc-ref">32/20</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Secretariat and consultant present draft evaluation report on the Poznan Strategic Programme on technology transfer — stocktaking progress, challenges, successes, and lessons learned. To be submitted to SBI 64 (June 2026).</div><div class="session-action">Consider draft and provide guidance for finalization.</div></div>
+        </div>
+        <div class="session cat-org" data-cat="org" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-org"></span><span class="session-title">9. Gender Mainstreaming</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Activity D.4.1. TEC gender focal points report on progress; UNFCCC Gender Team presents updates. Context: Belém gender action plan (2026–2034) adopted at COP30 with 27 activities and 98 deliverables.</div><div class="session-action">Take note; consider TEC contribution to Belém gender action plan.</div></div>
+        </div>
+        <div class="session cat-org" data-cat="org" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-org"></span><span class="session-title">10. Other Matters + Closure of TEC 32</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">TEC members and observers raise any other matters. TEC Chair summarises key outcomes and closes TEC 32.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="empty-state" id="empty-2">No sessions match the current filters.</div>
+  </div>
+
+  <!-- DAY 4: FRI 17 APR — JOINT SESSION -->
+  <div class="day-panel" id="day-3">
+    <div class="day-summary">
+      <strong>Friday 17 April</strong>
+      <span class="count-pill" id="count-3"></span>
+      <span class="joint-badge">⬡ Joint TEC–CTCN Advisory Board · all day 9:00–17:00</span>
+    </div>
+    <div class="day-actions">
+      <button class="action-btn" onclick="expandAll(3)">Expand all</button>
+      <button class="action-btn" onclick="collapseAll(3)">Collapse all</button>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Morning · 9:00</div>
+      <div class="sessions">
+        <div class="session cat-joint" data-cat="joint" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-joint"></span><span class="session-title">11a-i. Outcomes of Belém COP30 (joint review)</span></div><div class="session-right"><span class="doc-ref">COP30/CMA7</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">UNFCCC secretariat overview of main COP30 outcomes relevant to the Technology Mechanism, including reporting on TM-organized events at the conference.</div><div class="session-action">Consider and take note.</div></div>
+        </div>
+        <div class="session cat-joint" data-cat="joint" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-joint"></span><span class="session-title">11a-ii. TEC and CTCN Work Updates &amp; Synergies</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Chairs update on work since TEC 30 and CTCN AB 25. Discussion on systematic issues and implications for the Joint Work Programme.</div><div class="session-action">Consider information; provide guidance on synergies.</div></div>
+        </div>
+        <div class="session cat-joint" data-cat="joint" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-joint"></span><span class="session-title">11b. Joint Mandates from Belém Technology Implementation Programme</span></div><div class="session-right"><span class="doc-ref">CMA.7</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Joint TEC–CTCN consideration of shared mandates under the Belém Technology Implementation Programme and discussion of their implementation.</div><div class="session-action">Consider and discuss.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Mid-morning — ★ DPGA-relevant</div>
+      <div class="sessions">
+        <div class="session cat-joint is-dpga" data-cat="joint" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-joint"></span><span class="session-title">11c-i. Technology Mechanism Initiative on AI for Climate Action</span></div><div class="session-right"><span class="dpga-pill">DPGA</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc"><strong>Directly relevant to DPGA.</strong> TEC, CTCN secretariats, and the <strong>DPGA secretariat</strong> update on the AI Climate Application Hub developed in partnership with DPGA. Covers broader progress on the 2024–2027 AI for Climate Action workplan. Partnership agreed at the Sep 2025 joint session.</div><div class="session-action">Consider information; provide guidance on joint activities under the 2024–2027 workplan.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="time-group">
+      <div class="time-label">Afternoon — M&amp;E, NDEs &amp; close</div>
+      <div class="sessions">
+        <div class="session cat-monitor" data-cat="monitor" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-monitor"></span><span class="session-title">11d-i. 2025 M&amp;E Report on Joint TEC–CTCN Activities</span></div><div class="session-right"><span class="doc-ref">32/22</span><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Annual M&E report on joint activity implementation presented by TEC and CTCN secretariats.</div><div class="session-action">Take note and provide guidance.</div></div>
+        </div>
+        <div class="session cat-joint" data-cat="joint" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-joint"></span><span class="session-title">11d-ii. Technology Mechanism Impact Indicators</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">TEC and CTCN secretariats present results on impact indicators work, continuing from April 2025 joint session.</div><div class="session-action">Consider information and provide guidance.</div></div>
+        </div>
+        <div class="session cat-joint" data-cat="joint" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-joint"></span><span class="session-title">11d-iii. Fourth NDE Survey: Methodology &amp; Timeline</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">Methodology, timeline, and outreach plan for the joint NDE survey chapter (March–July 2026), building on 2022 and 2024 surveys.</div><div class="session-action">Consider information and provide guidance.</div></div>
+        </div>
+        <div class="session cat-joint" data-cat="joint" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-joint"></span><span class="session-title">11e-i. Regional NDE Forums — Report &amp; Outlook</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">CTCN reports on SIDS NDE Forum (Brisbane, Dec 2025) and Africa NDE Forum (Hammamet, Mar 2026). Upcoming: LAC 19–21 May in Belize; Asia 7–10 Jul (TBC); Eastern Europe and SIDS (TBC).</div><div class="session-action">Provide guidance on future NDE forum organization.</div></div>
+        </div>
+        <div class="session cat-joint" data-cat="joint" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-joint"></span><span class="session-title">11f. Other Matters: Communications, Partnerships, Gender Roster</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">(i) Joint communications and outreach update; (ii) Update on joint call for partnerships; (iii) CTCN update on gender roster of female climate technology experts.</div><div class="session-action">Take note / provide guidance per sub-item.</div></div>
+        </div>
+        <div class="session cat-org" data-cat="org" onclick="toggle(this)">
+          <div class="session-top"><div class="session-left"><span class="cat-dot dot-org"></span><span class="session-title">11g. Next Meeting: TEC 33 &amp; CTCN AB 28 (Bonn, Sep 2026)</span></div><div class="session-right"><svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="session-body"><div class="session-desc">TEC 33: 15–17 Sep 2026 · Joint Session: 18 Sep 2026 · CTCN AB 28: 21–23 Sep 2026. All in Bonn, Germany.</div><div class="session-action">Take note of dates and venue.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="empty-state" id="empty-3">No sessions match the current filters.</div>
+  </div>
+
+</div>
+
+<script>
+  function showDay(idx, tabEl) {
+    document.querySelectorAll('.day-panel').forEach((p,i) => p.classList.toggle('active', i===idx));
+    document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', i===idx));
+    updateCounts();
+    // scroll to top of content on tab switch (mobile UX)
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function toggle(el) { el.classList.toggle('expanded'); }
+  function expandAll(d)  { document.querySelectorAll(`#day-${d} .session:not(.hidden)`).forEach(s => s.classList.add('expanded')); }
+  function collapseAll(d){ document.querySelectorAll(`#day-${d} .session`).forEach(s => s.classList.remove('expanded')); }
+
+  // collapsible filter bar
+  function toggleFilters(btn) {
+    const bar = document.getElementById('legend-bar');
+    const caret = btn.querySelector('.filter-caret');
+    bar.classList.toggle('open');
+    caret.classList.toggle('open');
+  }
+
+  const hiddenCats = new Set();
+
+  function toggleCat(cat, chip) {
+    // stop click from also triggering the filter-toggle parent
+    event.stopPropagation();
+    if (hiddenCats.has(cat)) { hiddenCats.delete(cat); chip.classList.remove('off'); }
+    else { hiddenCats.add(cat); chip.classList.add('off'); }
+    applyFilters();
+  }
+
+  function applyFilters() {
+    document.querySelectorAll('.session').forEach(s => s.classList.toggle('hidden', hiddenCats.has(s.dataset.cat)));
+    updateCounts(); updateEmpty(); updateActiveCount();
+  }
+
+  function updateCounts() {
+    for (let i=0;i<4;i++) {
+      const v = document.querySelectorAll(`#day-${i} .session:not(.hidden)`).length;
+      const el = document.getElementById(`count-${i}`);
+      if (el) el.textContent = `${v} session${v!==1?'s':''}`;
+    }
+  }
+
+  function updateEmpty() {
+    for (let i=0;i<4;i++) {
+      const v = document.querySelectorAll(`#day-${i} .session:not(.hidden)`).length;
+      const el = document.getElementById(`empty-${i}`);
+      if (el) el.classList.toggle('visible', v===0);
+    }
+  }
+
+  function updateActiveCount() {
+    const el = document.getElementById('active-count');
+    if (!el) return;
+    if (hiddenCats.size > 0) {
+      el.textContent = `${hiddenCats.size} hidden`;
+      el.classList.add('visible');
+    } else {
+      el.classList.remove('visible');
+    }
+  }
+
+  updateCounts();
+</script>
+</body>
+</html>
